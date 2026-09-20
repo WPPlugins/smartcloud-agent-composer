@@ -18,6 +18,7 @@ final class McpAccessGuard {
 		'draft'           => 'composer.draft',
 		'propose'         => 'composer.propose',
 		'request_publish' => 'composer.publish.request',
+		'publish_media'   => 'composer.publish.request',
 	);
 
 	private ?ActorContext $actor = null;
@@ -242,6 +243,8 @@ final class McpAccessGuard {
 
 	public function capability_for_name( string $name ): string {
 		$name = strtolower( str_replace( '_', '-', $name ) );
+		if ( in_array( $name, array( 'smartcloud-static-publisher/list-targets', 'smartcloud-static-publisher/list-content-sync-rules', 'smartcloud-static-publisher/get-job-status' ), true ) ) { return 'read'; }
+		if ( str_contains( $name, 'upload-media-asset' ) ) { return 'publish_media'; }
 		if ( str_contains( $name, 'request-publish' ) || str_contains( $name, 'publishable-draft' ) || str_contains( $name, 'publish-approval' ) ) { return 'request_publish'; }
 		if ( preg_match( '/(?:^|[-\/])(publish|delete|trash|unpublish)(?:$|[-\/])/', $name ) ) { return 'forbidden'; }
 		$slug = str_replace( Abilities::PREFIX, '', str_replace( 'smartcloud-agent-composer-', '', $name ) );
@@ -254,8 +257,8 @@ final class McpAccessGuard {
 
 	private function actor_allows( ?ActorContext $actor, string $capability ): bool {
 		if ( ! $actor ) { return false; }
-		if ( self::MODE_OPEN === $actor->mode() && 'request_publish' === $capability ) { return false; }
-		$minimum = array( 'read' => 1, 'draft' => 2, 'propose' => 2, 'request_publish' => 3 )[ $capability ] ?? 99;
+		if ( self::MODE_OPEN === $actor->mode() && in_array( $capability, array( 'request_publish', 'publish_media' ), true ) ) { return false; }
+		$minimum = array( 'read' => 1, 'draft' => 2, 'propose' => 2, 'request_publish' => 3, 'publish_media' => 3 )[ $capability ] ?? 99;
 		if ( $this->role_level( $actor->role() ) < $minimum ) { return false; }
 		$settings = $this->settings->get();
 		if ( true === $settings['enforce_scopes'] ) {
@@ -285,6 +288,9 @@ final class McpAccessGuard {
 			Activation::CAP_ASSIGN_TERMS, Activation::CAP_CREATE_TERMS, Activation::CAP_PROPOSE_UPDATES,
 			Activation::CAP_RUN_MIGRATIONS,
 		);
+		if ( 'cognito' === $this->actor->source() && 'publisher' === $this->actor->role() ) {
+			$granted[] = Activation::CAP_PUBLISH_MEDIA;
+		}
 		foreach ( $granted as $capability ) { $allcaps[ $capability ] = true; }
 		foreach ( array( 'publish_posts', 'publish_pages', 'delete_posts', 'delete_pages', Activation::CAP_MERGE_PROPOSALS ) as $denied ) { $allcaps[ $denied ] = false; }
 		return $allcaps;
